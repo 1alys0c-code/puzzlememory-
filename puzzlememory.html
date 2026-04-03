@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Puzzle Ultra</title>
+
+<style>
+:root {
+  --bg: #1e1e2f;
+  --card: #2ecc71;
+  --back: #34495e;
+  --text: white;
+}
+
+body.light {
+  --bg: #f0f0f0;
+  --card: #4CAF50;
+  --back: #999;
+  --text: black;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial;
+  text-align: center;
+}
+
+h1 { margin-top: 10px; }
+
+.controls {
+  margin: 10px;
+}
+
+button, select {
+  padding: 8px;
+  margin: 5px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+}
+
+.game {
+  display: grid;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 15px;
+}
+
+.card {
+  width: 70px;
+  height: 70px;
+  perspective: 1000px;
+}
+
+.inner {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.5s;
+  transform-style: preserve-3d;
+}
+
+.flip .inner {
+  transform: rotateY(180deg);
+}
+
+.front, .back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 24px;
+  backface-visibility: hidden;
+}
+
+.front { background: var(--card); }
+.back {
+  background: var(--back);
+  transform: rotateY(180deg);
+}
+
+/* Leaderboard */
+.leaderboard {
+  margin-top: 15px;
+}
+</style>
+
+</head>
+<body>
+
+<h1>🧠 Memory Puzzle ULTRA</h1>
+
+<div class="controls">
+  Level:
+  <select id="level">
+    <option value="4">Easy</option>
+    <option value="6">Medium</option>
+    <option value="8">Hard</option>
+  </select>
+
+  <button onclick="startGame()">🔄 Restart</button>
+  <button onclick="toggleTheme()">🌙/☀️ Tema</button>
+</div>
+
+<div>
+⏱️ <span id="time">0</span>s | 🎯 <span id="moves">0</span>
+</div>
+
+<div class="game" id="game"></div>
+
+<div class="leaderboard">
+<h3>🏆 Leaderboard</h3>
+<ol id="board"></ol>
+</div>
+
+<script>
+const game = document.getElementById("game");
+const timeText = document.getElementById("time");
+const movesText = document.getElementById("moves");
+const board = document.getElementById("board");
+
+let emojis = ["🍎","🍌","🍇","🍓","🍉","🥝","🍒","🍍","🥥","🍑","🍋","🍊"];
+let cards, first, second, lock;
+let moves, time, timer;
+
+function playSound(type){
+  let ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let osc = ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.value = type === "win" ? 800 : 400;
+  osc.connect(ctx.destination);
+  osc.start();
+  setTimeout(()=>osc.stop(), 100);
+}
+
+function startGame(){
+  let size = document.getElementById("level").value;
+  game.style.gridTemplateColumns = `repeat(${size}, 70px)`;
+
+  let total = (size*size)/2;
+  cards = [...emojis.slice(0,total), ...emojis.slice(0,total)];
+  cards.sort(()=>0.5-Math.random());
+
+  game.innerHTML="";
+  first=second=null;
+  lock=false;
+  moves=0;
+  time=0;
+
+  movesText.textContent=moves;
+  timeText.textContent=time;
+
+  clearInterval(timer);
+  timer=setInterval(()=>timeText.textContent=++time,1000);
+
+  cards.forEach(val=>{
+    let card=document.createElement("div");
+    card.classList.add("card");
+
+    card.innerHTML=`
+    <div class="inner">
+      <div class="front">?</div>
+      <div class="back">${val}</div>
+    </div>`;
+
+    card.onclick=()=>flip(card,val);
+    game.appendChild(card);
+  });
+}
+
+function flip(card,val){
+  if(lock || card.classList.contains("flip")) return;
+
+  playSound("click");
+  card.classList.add("flip");
+
+  if(!first){
+    first={card,val};
+  }else{
+    second={card,val};
+    lock=true;
+    moves++;
+    movesText.textContent=moves;
+
+    setTimeout(()=>{
+      if(first.val===second.val){
+        playSound("win");
+      }else{
+        first.card.classList.remove("flip");
+        second.card.classList.remove("flip");
+      }
+
+      first=second=null;
+      lock=false;
+      checkWin();
+    },600);
+  }
+}
+
+function checkWin(){
+  let win=[...document.querySelectorAll(".card")]
+    .every(c=>c.classList.contains("flip"));
+
+  if(win){
+    clearInterval(timer);
+    saveScore(time,moves);
+    setTimeout(()=>alert(`🎉 Menang!\n⏱️ ${time}s\n🎯 ${moves}`),300);
+    loadBoard();
+  }
+}
+
+function saveScore(t,m){
+  let data=JSON.parse(localStorage.getItem("scores")||"[]");
+  data.push({t,m});
+  data.sort((a,b)=>a.t-b.t);
+  localStorage.setItem("scores",JSON.stringify(data.slice(0,5)));
+}
+
+function loadBoard(){
+  board.innerHTML="";
+  let data=JSON.parse(localStorage.getItem("scores")||"[]");
+  data.forEach(s=>{
+    let li=document.createElement("li");
+    li.textContent=`${s.t}s - ${s.m} langkah`;
+    board.appendChild(li);
+  });
+}
+
+function toggleTheme(){
+  document.body.classList.toggle("light");
+}
+
+startGame();
+loadBoard();
+</script>
+
+</body>
+</html>
